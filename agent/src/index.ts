@@ -31,7 +31,7 @@ async function initMcpServers(): Promise<void> {
   await mcpManager.connect({
     name: "prefab-ui",
     command: "uv",
-    args: ["run", "python", path.join(worktreeRoot, "prefab-ui/app.py"), "--mcp"],
+    args: ["run", "--directory", path.join(worktreeRoot, "prefab-ui"), "python", "app.py", "--mcp"],
   });
 
   mergedTools = await mcpManager.listAllTools();
