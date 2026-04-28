@@ -4,18 +4,15 @@ from pathlib import Path
 from prefab_ui.app import PrefabApp
 from prefab_ui.components import (
     Badge,
-    Button,
     Card,
     Column,
     DataTable,
     DataTableColumn,
     Heading,
-    Input,
     Row,
     Text,
 )
 from prefab_ui.components.charts import BarChart, ChartSeries
-from prefab_ui.actions import Fetch, SetState
 
 DATA_FILE = Path(__file__).parent.parent / "data" / "results.json"
 
@@ -40,36 +37,19 @@ def build_app() -> PrefabApp:
 
     with Column(gap=6, css_class="p-6 max-w-4xl mx-auto") as view:
         Heading("Research Dashboard")
-
-        with Row(gap=4, css_class="items-start"):
-            Input(
-                name="query",
-                placeholder="e.g. Find ownership details of Tata Sons...",
-                css_class="flex-1",
-            )
-            Button(
-                "Run Agent",
-                on_click=[
-                    SetState("status", "Running agent..."),
-                    Fetch.post(
-                        "http://localhost:3000/query",
-                        body={"query": "{{ query }}"},
-                        on_success=SetState("status", "Done — refresh page to see results"),
-                        on_error=SetState("status", "Error — check agent terminal"),
-                    ),
-                ],
-            )
-
-        Badge("{{ status }}", variant="secondary")
+        Text(
+            "Submit queries at http://localhost:3000 — then refresh this page to see results.",
+            css_class="text-sm text-gray-400",
+        )
 
         if company:
             with Card(css_class="p-4 mt-4"):
                 Heading(company.get("name", ""), level=2)
                 Text(company.get("description", ""))
                 with Row(gap=2, css_class="mt-2"):
-                    Badge(f"Type: {company.get('type', '')}", variant="outline")
-                    Badge(f"Founded: {company.get('founded', '')}", variant="outline")
-                    Badge(f"Country: {company.get('country', '')}", variant="outline")
+                    Badge(f"Type: {company.get('type', 'N/A')}", variant="outline")
+                    Badge(f"Founded: {company.get('founded', 'N/A')}", variant="outline")
+                    Badge(f"Country: {company.get('country', 'N/A')}", variant="outline")
 
             if shareholders:
                 with Card(css_class="p-4"):
@@ -101,17 +81,13 @@ def build_app() -> PrefabApp:
                 Heading("Research Result", level=2)
                 Text(raw_text)
 
+        elif not data:
+            Text("No results yet. Run a query at http://localhost:3000", css_class="text-gray-400")
+
         if data.get("source"):
             Text(f"Source: {data['source']}", css_class="text-xs text-gray-400 mt-4")
 
-    return PrefabApp(
-        title="Research Dashboard",
-        view=view,
-        state={
-            "query": "",
-            "status": "Data loaded — refresh after agent runs" if (company or raw_text) else "Enter a query above to start",
-        },
-    )
+    return PrefabApp(title="Research Dashboard", view=view, state={})
 
 
 app = build_app()
