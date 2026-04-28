@@ -1,10 +1,9 @@
 import json
 import sys
-import threading
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastmcp import FastMCP
 from prefab_ui.app import PrefabApp
 from prefab_ui.components import (
@@ -25,13 +24,18 @@ from prefab_ui.rx import RESULT
 
 DATA_FILE = Path(__file__).parent.parent / "data" / "results.json"
 
-_dashboard_data: dict = {}
-_dashboard_lock = threading.Lock()
+
+def read_data() -> dict:
+    if DATA_FILE.exists():
+        with open(DATA_FILE) as f:
+            return json.load(f)
+    return {}
 
 
 def build_app(data: dict) -> PrefabApp:
     company = data.get("company", {})
     shareholders = data.get("shareholders", [])
+    raw_text = data.get("raw_text", "")
 
     chart_data = [
         {"shareholder": s["name"], "percentage": s["percentage"]}
@@ -55,8 +59,13 @@ def build_app(data: dict) -> PrefabApp:
                         "http://localhost:3000/query",
                         body={"query": "{{ query }}"},
                         on_success=[
-                            SetState("status", "Done"),
+                            SetState("status", "Done — refreshing..."),
                             SetState("agent_result", RESULT),
+                            # Poll /data to show updated results
+                            Fetch.get(
+                                "http://localhost:5175/data",
+                                on_success=SetState("live_data", RESULT),
+                            ),
                         ],
                         on_error=SetState("status", "Error — check agent logs"),
                     ),
@@ -64,6 +73,9 @@ def build_app(data: dict) -> PrefabApp:
             )
 
         Badge("{{ status }}", variant="secondary")
+
+        # Show agent final text response
+        Text("{{ agent_result.result }}", css_class="text-sm text-gray-600")
 
         if company:
             with Card(css_class="p-4"):
@@ -100,13 +112,19 @@ def build_app(data: dict) -> PrefabApp:
                     search=True,
                 )
 
+        elif raw_text:
+            with Card(css_class="p-4"):
+                Heading("Research Result", level=2)
+                Text(raw_text)
+
         if data.get("source"):
             Text(f"Source: {data['source']} | Saved to: {data.get('_file', 'results.json')}")
 
     initial_state = {
         "query": "",
-        "status": "Data loaded" if company else "Enter a query above to start",
+        "status": "Data loaded" if (company or raw_text) else "Enter a query above to start",
         "agent_result": None,
+        "live_data": None,
     }
 
     return PrefabApp(title="Research Dashboard", view=view, state=initial_state)
@@ -114,25 +132,32 @@ def build_app(data: dict) -> PrefabApp:
 
 api = FastAPI()
 
+
 @api.get("/", response_class=HTMLResponse)
 def index():
-    with _dashboard_lock:
-        data = dict(_dashboard_data)
-    if not data and DATA_FILE.exists():
-        with open(DATA_FILE) as f:
-            data = json.load(f)
-    return HTMLResponse(build_app(data).html())
+    return HTMLResponse(build_app(read_data()).html())
 
 
+@api.get("/data", response_class=JSONResponse)
+def get_data():
+    """Returns current results.json — polled by the UI after agent completes."""
+    return JSONResponse(read_data())
+
+
+# FastMCP server — exposes update_dashboard as an MCP tool
 mcp = FastMCP("prefab-ui-server")
+
 
 @mcp.tool
 def update_dashboard(data: dict) -> str:
-    """Update the Prefab dashboard with new research data. Call this after saving results."""
-    with _dashboard_lock:
-        _dashboard_data.clear()
-        _dashboard_data.update(data)
-    return "Dashboard updated"
+    """Update the research dashboard. Write structured results so the web UI can display them.
+    data should contain: company (dict with name/description/type/founded/country),
+    shareholders (list of {name, percentage}), source (str), raw_text (str fallback).
+    """
+    DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(DATA_FILE, "w") as f:
+        json.dump(data, f, indent=2)
+    return "Dashboard updated — results saved to results.json"
 
 
 if __name__ == "__main__":

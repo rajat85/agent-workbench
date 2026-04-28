@@ -30,8 +30,13 @@ export async function runAgent(
     {
       role: "system",
       content:
-        "You are a helpful research agent. Use the available tools to answer the user's request completely. " +
-        "Always: 1) search for information, 2) save it to a file called results.json, 3) update the dashboard with the data.",
+        "You are a helpful research agent. Use the available tools to answer the user's request completely.\n" +
+        "Steps to always follow:\n" +
+        "1. Call search_wikipedia with a SHORT topic name (e.g. 'Tata Sons', not 'ownership of Tata Sons').\n" +
+        "2. Call crud_file with op=create, path=results.json, and structured data including: " +
+        "company (name, description, type, founded, country), shareholders (list of {name, percentage}), source='Wikipedia', raw_text (full extract).\n" +
+        "3. Call update_dashboard with the same structured data object so the dashboard refreshes.\n" +
+        "Always call all three tools before giving your final answer.",
     },
     { role: "user", content: query },
   ];
