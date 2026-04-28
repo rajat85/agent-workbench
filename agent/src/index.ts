@@ -20,7 +20,7 @@ const mcpManager = new McpClientManager();
 let mergedTools: Awaited<ReturnType<typeof mcpManager.listAllTools>> = [];
 
 async function initMcpServers(): Promise<void> {
-  const worktreeRoot = path.resolve(__dirname, "../../..");
+  const worktreeRoot = path.resolve(__dirname, "../..");
 
   await mcpManager.connect({
     name: "ts-tools",
