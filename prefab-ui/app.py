@@ -1,11 +1,10 @@
 import json
-import sys
 from pathlib import Path
 
-from fastmcp import FastMCP
 from prefab_ui.app import PrefabApp
 from prefab_ui.components import (
     Badge,
+    Button,
     Card,
     Column,
     DataTable,
@@ -14,11 +13,9 @@ from prefab_ui.components import (
     Input,
     Row,
     Text,
-    Button,
 )
 from prefab_ui.components.charts import BarChart, ChartSeries
 from prefab_ui.actions import Fetch, SetState
-from prefab_ui.rx import RESULT
 
 DATA_FILE = Path(__file__).parent.parent / "data" / "results.json"
 
@@ -57,7 +54,7 @@ def build_app() -> PrefabApp:
                     Fetch.post(
                         "http://localhost:3000/query",
                         body={"query": "{{ query }}"},
-                        on_success=SetState("status", "Done ✓ — refresh page to see dashboard"),
+                        on_success=SetState("status", "Done — refresh page to see results"),
                         on_error=SetState("status", "Error — check agent terminal"),
                     ),
                 ],
@@ -65,7 +62,6 @@ def build_app() -> PrefabApp:
 
         Badge("{{ status }}", variant="secondary")
 
-        # Static data loaded from results.json at page load
         if company:
             with Card(css_class="p-4 mt-4"):
                 Heading(company.get("name", ""), level=2)
@@ -118,27 +114,4 @@ def build_app() -> PrefabApp:
     )
 
 
-# This is what `prefab serve app.py` picks up
 app = build_app()
-
-
-# FastMCP server — spawned by agent with --mcp flag
-mcp = FastMCP("prefab-ui-server")
-
-
-@mcp.tool
-def update_dashboard(data: dict) -> str:
-    """Write research results to results.json so the dashboard displays them on next page load."""
-    DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with open(DATA_FILE, "w") as f:
-        json.dump(data, f, indent=2)
-    return "Dashboard updated — refresh http://127.0.0.1:5175 to see results"
-
-
-if __name__ == "__main__":
-    if "--mcp" in sys.argv:
-        mcp.run(transport="stdio")
-    else:
-        # Fallback: run prefab serve programmatically
-        import subprocess
-        subprocess.run(["prefab", "serve", __file__, "--reload"])
