@@ -2,8 +2,6 @@ import json
 import sys
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, JSONResponse
 from fastmcp import FastMCP
 from prefab_ui.app import PrefabApp
 from prefab_ui.components import (
@@ -25,14 +23,15 @@ from prefab_ui.rx import RESULT
 DATA_FILE = Path(__file__).parent.parent / "data" / "results.json"
 
 
-def read_data() -> dict:
+def load_data() -> dict:
     if DATA_FILE.exists():
         with open(DATA_FILE) as f:
             return json.load(f)
     return {}
 
 
-def build_app(data: dict) -> PrefabApp:
+def build_app() -> PrefabApp:
+    data = load_data()
     company = data.get("company", {})
     shareholders = data.get("shareholders", [])
     raw_text = data.get("raw_text", "")
@@ -55,30 +54,27 @@ def build_app(data: dict) -> PrefabApp:
                 "Run Agent",
                 on_click=[
                     SetState("status", "Running agent..."),
+                    SetState("result_text", ""),
                     Fetch.post(
                         "http://localhost:3000/query",
                         body={"query": "{{ query }}"},
                         on_success=[
-                            SetState("status", "Done — refreshing..."),
-                            SetState("agent_result", RESULT),
-                            # Poll /data to show updated results
-                            Fetch.get(
-                                "http://localhost:5175/data",
-                                on_success=SetState("live_data", RESULT),
-                            ),
+                            SetState("status", "Done ✓"),
+                            SetState("result_text", "{{ $result.result }}"),
                         ],
-                        on_error=SetState("status", "Error — check agent logs"),
+                        on_error=SetState("status", "Error — check agent terminal"),
                     ),
                 ],
             )
 
         Badge("{{ status }}", variant="secondary")
 
-        # Show agent final text response
-        Text("{{ agent_result.result }}", css_class="text-sm text-gray-600")
+        # Live agent response text
+        Text("{{ result_text }}", css_class="text-sm text-gray-600 whitespace-pre-wrap")
 
+        # Static data loaded from results.json at page load
         if company:
-            with Card(css_class="p-4"):
+            with Card(css_class="p-4 mt-4"):
                 Heading(company.get("name", ""), level=2)
                 Text(company.get("description", ""))
                 with Row(gap=2, css_class="mt-2"):
@@ -97,7 +93,6 @@ def build_app(data: dict) -> PrefabApp:
                         show_grid=True,
                         height=280,
                     )
-
                 DataTable(
                     columns=[
                         DataTableColumn(key="name", header="Shareholder", sortable=True),
@@ -113,56 +108,45 @@ def build_app(data: dict) -> PrefabApp:
                 )
 
         elif raw_text:
-            with Card(css_class="p-4"):
+            with Card(css_class="p-4 mt-4"):
                 Heading("Research Result", level=2)
                 Text(raw_text)
 
         if data.get("source"):
-            Text(f"Source: {data['source']} | Saved to: {data.get('_file', 'results.json')}")
+            Text(f"Source: {data['source']}", css_class="text-xs text-gray-400 mt-4")
 
-    initial_state = {
-        "query": "",
-        "status": "Data loaded" if (company or raw_text) else "Enter a query above to start",
-        "agent_result": None,
-        "live_data": None,
-    }
-
-    return PrefabApp(title="Research Dashboard", view=view, state=initial_state)
-
-
-api = FastAPI()
+    return PrefabApp(
+        title="Research Dashboard",
+        view=view,
+        state={
+            "query": "",
+            "status": "Data loaded — refresh after agent runs" if (company or raw_text) else "Enter a query above to start",
+            "result_text": "",
+        },
+    )
 
 
-@api.get("/", response_class=HTMLResponse)
-def index():
-    return HTMLResponse(build_app(read_data()).html())
+# This is what `prefab serve app.py` picks up
+app = build_app()
 
 
-@api.get("/data", response_class=JSONResponse)
-def get_data():
-    """Returns current results.json — polled by the UI after agent completes."""
-    return JSONResponse(read_data())
-
-
-# FastMCP server — exposes update_dashboard as an MCP tool
+# FastMCP server — spawned by agent with --mcp flag
 mcp = FastMCP("prefab-ui-server")
 
 
 @mcp.tool
 def update_dashboard(data: dict) -> str:
-    """Update the research dashboard. Write structured results so the web UI can display them.
-    data should contain: company (dict with name/description/type/founded/country),
-    shareholders (list of {name, percentage}), source (str), raw_text (str fallback).
-    """
+    """Write research results to results.json so the dashboard displays them on next page load."""
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(DATA_FILE, "w") as f:
         json.dump(data, f, indent=2)
-    return "Dashboard updated — results saved to results.json"
+    return "Dashboard updated — refresh http://127.0.0.1:5175 to see results"
 
 
 if __name__ == "__main__":
     if "--mcp" in sys.argv:
         mcp.run(transport="stdio")
     else:
-        import uvicorn
-        uvicorn.run(api, host="127.0.0.1", port=5175)
+        # Fallback: run prefab serve programmatically
+        import subprocess
+        subprocess.run(["prefab", "serve", __file__, "--reload"])
