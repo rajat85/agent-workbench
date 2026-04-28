@@ -54,23 +54,16 @@ def build_app() -> PrefabApp:
                 "Run Agent",
                 on_click=[
                     SetState("status", "Running agent..."),
-                    SetState("result_text", ""),
                     Fetch.post(
                         "http://localhost:3000/query",
                         body={"query": "{{ query }}"},
-                        on_success=[
-                            SetState("status", "Done ✓"),
-                            SetState("result_text", "{{ $result.result }}"),
-                        ],
+                        on_success=SetState("status", "Done ✓ — refresh page to see dashboard"),
                         on_error=SetState("status", "Error — check agent terminal"),
                     ),
                 ],
             )
 
         Badge("{{ status }}", variant="secondary")
-
-        # Live agent response text
-        Text("{{ result_text }}", css_class="text-sm text-gray-600 whitespace-pre-wrap")
 
         # Static data loaded from results.json at page load
         if company:
@@ -121,7 +114,6 @@ def build_app() -> PrefabApp:
         state={
             "query": "",
             "status": "Data loaded — refresh after agent runs" if (company or raw_text) else "Enter a query above to start",
-            "result_text": "",
         },
     )
 
