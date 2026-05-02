@@ -1,63 +1,15 @@
 import { readFile, writeFile, unlink } from "fs/promises";
 import { existsSync, mkdirSync } from "fs";
-import { randomUUID } from "crypto";
 import path from "path";
 
 const DATA_DIR = path.resolve(process.cwd(), "../data");
-const HISTORY_FILE = "results.json";
-
-type JsonRecord = Record<string, unknown>;
 
 function safePath(filePath: string): string {
   const resolved = path.resolve(DATA_DIR, filePath);
-  const relative = path.relative(DATA_DIR, resolved);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+  if (!resolved.startsWith(DATA_DIR)) {
     throw new Error("Path traversal not allowed");
   }
   return resolved;
-}
-
-function isObject(value: unknown): value is JsonRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function looksLikeResult(value: unknown): value is JsonRecord {
-  return isObject(value) && (
-    isObject(value.company) ||
-    Array.isArray(value.shareholders) ||
-    typeof value.raw_text === "string" ||
-    typeof value.source === "string"
-  );
-}
-
-function withRecordMetadata(data: unknown): JsonRecord {
-  const base = isObject(data) ? data : { value: data };
-  return {
-    ...base,
-    id: randomUUID(),
-    timestamp: new Date().toISOString(),
-  };
-}
-
-function appendResult(existing: unknown, data: unknown): JsonRecord {
-  const existingRecords = isObject(existing) && Array.isArray(existing.records)
-    ? existing.records.filter(isObject)
-    : [];
-
-  const seedRecords = existingRecords.length === 0 && looksLikeResult(existing)
-    ? [withRecordMetadata(existing)]
-    : existingRecords;
-
-  const latest = withRecordMetadata(data);
-  const records = [...seedRecords, latest];
-
-  return {
-    ...latest,
-    latest,
-    records,
-    updated_at: latest.timestamp,
-    record_count: records.length,
-  };
 }
 
 export const fileToolDefinition = {
@@ -77,7 +29,7 @@ export const fileToolDefinition = {
       },
       data: {
         type: "object",
-        description: "JSON data to write. Updating results.json appends this as a new history record.",
+        description: "JSON data to write (required for create/update)",
       },
     },
     required: ["op", "path"],
@@ -90,7 +42,6 @@ export async function crudFile(op: string, filePath: string, data?: unknown): Pr
 
   if (op === "create") {
     if (existsSync(full)) throw new Error(`File already exists: ${filePath}`);
-    mkdirSync(path.dirname(full), { recursive: true });
     await writeFile(full, JSON.stringify(data ?? {}, null, 2), "utf8");
     return `Created: ${filePath}`;
   }
@@ -105,14 +56,9 @@ export async function crudFile(op: string, filePath: string, data?: unknown): Pr
     const existing = existsSync(full)
       ? JSON.parse(await readFile(full, "utf8"))
       : {};
-    const next = path.basename(filePath) === HISTORY_FILE
-      ? appendResult(existing, data ?? {})
-      : { ...existing, ...(data as object) };
-    mkdirSync(path.dirname(full), { recursive: true });
-    await writeFile(full, JSON.stringify(next, null, 2), "utf8");
-    return path.basename(filePath) === HISTORY_FILE
-      ? `Appended record to: ${filePath}`
-      : `Updated: ${filePath}`;
+    const merged = { ...existing, ...(data as object) };
+    await writeFile(full, JSON.stringify(merged, null, 2), "utf8");
+    return `Updated: ${filePath}`;
   }
 
   if (op === "delete") {

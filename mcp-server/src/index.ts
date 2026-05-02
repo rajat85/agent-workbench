@@ -6,7 +6,6 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { wikipediaToolDefinition, searchWikipedia } from "./tools/wikipedia.js";
 import { fileToolDefinition, crudFile } from "./tools/file.js";
-import { dashboardToolDefinition, updateDashboard } from "./tools/dashboard.js";
 
 const server = new Server(
   { name: "mcp-tools-server", version: "1.0.0" },
@@ -14,7 +13,7 @@ const server = new Server(
 );
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [wikipediaToolDefinition, fileToolDefinition, dashboardToolDefinition],
+  tools: [wikipediaToolDefinition, fileToolDefinition],
 }));
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -28,9 +27,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     } else if (name === "crud_file") {
       const { op, path, data } = args as { op: string; path: string; data?: unknown };
       result = await crudFile(op, path, data);
-    } else if (name === "update_dashboard") {
-      const { path, data } = args as { path?: string; data?: unknown };
-      result = await updateDashboard(path, data);
     } else {
       return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };
     }
