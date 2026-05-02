@@ -26,7 +26,7 @@ MCP Server  ──►  search_wikipedia
 - [Node.js](https://nodejs.org) 20+
 - [Python](https://python.org) 3.11+
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
-- [Ollama](https://ollama.ai) running locally with a model pulled (e.g. `ollama pull gemma3:latest`)
+- [Ollama](https://ollama.ai) running locally with a model pulled (e.g. `ollama pull gemma4:latest`)
 
 ## Setup
 
@@ -50,7 +50,7 @@ Edit `agent/.env`:
 
 ```env
 OLLAMA_BASE_URL=http://localhost:11434/v1
-OLLAMA_MODEL=gemma3:latest          # any model loaded in Ollama
+OLLAMA_MODEL=gemma4:latest          # any model loaded in Ollama
 MCP_SERVER_PATH=../mcp-server/dist/index.js
 SLACK_WEBHOOK_URL=                  # optional
 ```
